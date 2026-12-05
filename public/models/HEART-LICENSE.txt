@@ -1,0 +1,3 @@
+heart.glb: "Human Heart" by Grab3D, https://grab3d.com/models/anatomy/human-heart/
+License: CC0 1.0 Universal (public domain), https://creativecommons.org/publicdomain/zero/1.0/
+Modified: welded, simplified to about 120k triangles, textures resized and converted to WebP (gltf-transform).

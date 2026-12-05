@@ -1,0 +1,421 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ *
+ * Physio Monitor AI - design tokens
+ * Single source of truth for colour, type and surface decisions.
+ * ------------------------------------------------------------------ */
+@theme {
+  --color-navy-950: #050d1c;
+  --color-navy-900: #061224;
+  --color-navy-850: #081a35;
+  --color-navy-800: #0b2040;
+  --color-navy-700: #123055;
+
+  --color-cyan-bright: #00d9ff;
+  --color-electric: #168bff;
+  --color-teal-glow: #00e5c0;
+  --color-pink-hot: #f02f91;
+  --color-purple-soft: #a855f7;
+
+  --color-success: #16d9a0;
+  --color-warning: #f6c453;
+  --color-danger: #ff4d65;
+
+  --color-ink: #f4f8ff;
+  --color-muted: #a8b8ce;
+
+  --font-display: "Sora Variable", "Sora", "Cairo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", "Cairo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-panel: 1.5rem;
+
+  /* Group 3 design tokens: radius, elevation, type scale and icon sizes. */
+  --radius-card: 1.1rem;
+  --radius-card-sm: 1rem;
+  --radius-control: 0.5rem;
+  --radius-chip: 999px;
+
+  --shadow-card: 0 30px 70px -50px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-popover: 0 24px 60px -24px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 217, 255, 0.14);
+  --shadow-glow: 0 0 0 1px rgba(0, 217, 255, 0.28), 0 0 70px -24px rgba(0, 217, 255, 0.65);
+
+  --color-line: rgba(255, 255, 255, 0.1);
+  --color-line-soft: rgba(255, 255, 255, 0.06);
+  --color-field: rgba(6, 18, 36, 0.8);
+  --color-on-accent: #04101f;
+
+
+  --icon-sm: 1rem;
+  --icon-md: 1.125rem;
+  --icon-lg: 1.5rem;
+}
+
+:root {
+  /* Theme-dependent surfaces (overridden in light mode below). */
+  --card-bg: linear-gradient(158deg, rgba(11, 32, 64, 0.92) 0%, rgba(8, 26, 53, 0.72) 60%, rgba(6, 18, 36, 0.85) 100%);
+  --card-border: rgba(0, 217, 255, 0.12);
+  --bar-bg: rgba(5, 13, 28, 0.92);
+  --grid-line: rgba(0, 217, 255, 0.055);
+  --autofill-bg: #071528;
+  --gradient-text: linear-gradient(96deg, #f4f8ff 0%, #b9f1ff 42%, #00d9ff 100%);
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  --chart-tooltip-bg: #081a35;
+}
+
+/* ------------------------------------------------------------------ *
+ * Light theme. Same tokens, light values. `white` is flipped to a dark
+ * ink so every white/xx overlay in the UI becomes a subtle dark tint.
+ * ------------------------------------------------------------------ */
+:root[data-theme="light"] {
+  --color-navy-950: #f1f6fc;
+  --color-navy-900: #ffffff;
+  --color-navy-850: #f7faff;
+  --color-navy-800: #e8f0fa;
+  --color-navy-700: #d3e0f0;
+  --color-white: #0b2040;
+  --color-ink: #0b1b33;
+  --color-muted: #475a75;
+  --color-cyan-bright: #0877a8;
+  --color-electric: #1c5fd6;
+  --color-teal-glow: #0b8a78;
+  --color-pink-hot: #c4146f;
+  --color-purple-soft: #7a35d6;
+  --color-success: #0b8a62;
+  --color-warning: #a96a00;
+  --color-danger: #d02a41;
+  --color-field: rgba(255, 255, 255, 0.95);
+  --color-on-accent: #ffffff;
+  --shadow-card: 0 18px 40px -28px rgba(11, 32, 64, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-popover: 0 18px 44px -16px rgba(11, 32, 64, 0.35), 0 0 0 1px rgba(8, 119, 168, 0.18);
+  --shadow-glow: 0 0 0 1px rgba(8, 119, 168, 0.25), 0 12px 50px -20px rgba(8, 119, 168, 0.4);
+  --card-bg: linear-gradient(158deg, #ffffff 0%, #f6f9fe 100%);
+  --card-border: rgba(8, 119, 168, 0.16);
+  --bar-bg: rgba(255, 255, 255, 0.92);
+  --grid-line: rgba(8, 119, 168, 0.07);
+  --autofill-bg: #ffffff;
+  --gradient-text: linear-gradient(96deg, #0b1b33 0%, #0b4a8a 45%, #0877a8 100%);
+  --chart-grid: rgba(11, 32, 64, 0.1);
+  --chart-tooltip-bg: #ffffff;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-navy-950);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: rgba(0, 217, 255, 0.28);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan-bright);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Inputs inherit the dark surface instead of the browser default. */
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--color-ink);
+    -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
+    caret-color: var(--color-ink);
+  }
+}
+
+@layer components {
+  .surface-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+  }
+
+  .surface-card-hover {
+    transition:
+      border-color 0.35s ease,
+      box-shadow 0.35s ease,
+      transform 0.35s ease;
+  }
+
+  .surface-card-hover:hover {
+    border-color: rgba(0, 217, 255, 0.42);
+    box-shadow:
+      0 34px 80px -46px rgba(0, 217, 255, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform: translateY(-4px);
+  }
+
+  /* Type scale shared by every page. */
+  .type-page-title {
+    font-family: var(--font-display);
+    font-size: 1.1875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--color-ink);
+  }
+  .type-section-title {
+    font-family: var(--font-display);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .type-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+  .type-caption {
+    font-size: 0.71875rem;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+  .type-overline {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
+  /* Icon sizes. */
+  .icon-sm { width: var(--icon-sm); height: var(--icon-sm); }
+  .icon-md { width: var(--icon-md); height: var(--icon-md); }
+  .icon-lg { width: var(--icon-lg); height: var(--icon-lg); }
+
+  /* Form controls: one look for inputs, selects and textareas. */
+  .field-control {
+    width: 100%;
+    height: 2.5rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-line);
+    background: var(--color-field);
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .field-control::placeholder { color: rgba(168, 184, 206, 0.5); }
+  .field-control:focus {
+    outline: none;
+    border-color: rgba(0, 217, 255, 0.6);
+    box-shadow: 0 0 0 2px rgba(0, 217, 255, 0.3);
+  }
+  .field-control:disabled { opacity: 0.5; cursor: not-allowed; }
+  .field-control[aria-invalid="true"] { border-color: rgba(255, 77, 101, 0.65); }
+  textarea.field-control { height: auto; padding: 0.5rem 0.75rem; }
+
+  .divider { height: 1px; width: 100%; background: var(--color-line); border: 0; }
+
+  .glass-bar {
+    background: var(--bar-bg);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+  }
+
+  .grid-backdrop {
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 58px 58px;
+    background-position: center;
+  }
+
+  .text-gradient {
+    background: var(--gradient-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .glow-frame {
+    box-shadow: var(--shadow-glow);
+  }
+
+  .hairline {
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(0, 217, 255, 0.35) 30%,
+      rgba(168, 85, 247, 0.35) 70%,
+      transparent 100%
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Motion - kept subtle, and switched off for reduced-motion users.
+ * ------------------------------------------------------------------ */
+@keyframes ecg-dash {
+  to {
+    stroke-dashoffset: -1520;
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.ecg-line {
+  stroke-dasharray: 300 1220;
+  animation: ecg-dash 4.6s linear infinite;
+}
+
+.spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin-slow 32s linear infinite;
+}
+
+.spin-slower {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin-slow 54s linear infinite reverse;
+}
+
+.pulse-soft {
+  animation: pulse-soft 2.8s ease-in-out infinite;
+}
+
+.float-soft {
+  animation: float-soft 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Skip link, visible only on keyboard focus. */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100px;
+  z-index: 100;
+  border-radius: 0.75rem;
+  background: var(--color-cyan-bright);
+  color: var(--color-on-accent);
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+  transition: top 0.2s ease;
+}
+
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* Group 2: gentle heartbeat scale on the heart render. */
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.025); }
+  24% { transform: scale(1); }
+}
+.heart-beat {
+  animation: heart-beat var(--beat, 0.8s) ease-in-out infinite;
+}
+
+/* Toast entrance. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in { animation: toast-in 0.22s ease-out both; }
+
+/* Right-to-left: Arabic text uses the Cairo font, and a few decorative parts mirror. */
+:root[dir="rtl"] body {
+  font-family: "Cairo Variable", "Cairo", var(--font-sans);
+}
+:root[dir="rtl"] h1,
+:root[dir="rtl"] h2,
+:root[dir="rtl"] h3,
+:root[dir="rtl"] h4 {
+  font-family: "Cairo Variable", "Cairo", var(--font-display);
+  letter-spacing: 0;
+}
+:root[dir="rtl"] .type-overline {
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+:root[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+:root[data-theme="light"] .glow-frame {
+  box-shadow: var(--shadow-glow);
+}
+:root[dir="rtl"] svg.lucide-arrow-right,
+:root[dir="rtl"] svg.lucide-arrow-left,
+:root[dir="rtl"] svg.lucide-chevron-right,
+:root[dir="rtl"] svg.lucide-chevron-left,
+:root[dir="rtl"] svg.lucide-arrow-up-right {
+  transform: scaleX(-1);
+}
+:root[dir="rtl"] .text-gradient {
+  padding-block: 0.12em;
+  line-height: 1.35;
+}

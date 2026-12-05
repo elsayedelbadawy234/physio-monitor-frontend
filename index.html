@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050D1C" />
+    <meta
+      name="description"
+      content="Physio Monitor AI - clinical monitoring and rehabilitation platform: live vitals and ECG, camera-based rehabilitation tracking, patient records and dataset analytics."
+    />
+    <title>Physio Monitor AI - AI-Powered Clinical Monitoring &amp; Rehabilitation</title>
+  </head>
+  <body>
+    <script>
+      // Apply the saved language and theme before the first paint, so there is no flash.
+      try {
+        var l = localStorage.getItem("physio.lang") || ((navigator.language || "").toLowerCase().indexOf("ar") === 0 ? "ar" : "en");
+        var th = localStorage.getItem("physio.theme") || "dark";
+        var r = document.documentElement;
+        r.lang = l; r.dir = l === "ar" ? "rtl" : "ltr"; r.dataset.theme = th; r.style.colorScheme = th;
+      } catch (e) {}
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
