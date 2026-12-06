@@ -484,7 +484,7 @@ export default function LiveMonitorPage() {
 
         <Panel title={t("Clinical Prediction")} icon={Brain} className="xl:col-span-5">
           {!hasSignal ? (
-            <EmptyState title={t("Waiting for a reading")}>{t("The nearest records in the dataset are matched as soon as values arrive.")}</EmptyState>
+            <EmptyState title={t("Waiting for a reading")}>{t("A prediction from the served model appears as soon as values arrive.")}</EmptyState>
           ) : model && model.available ? (
             <div className="space-y-3">
               <ClinicalResultCard

@@ -41,7 +41,7 @@ export const CLINICAL_MODULES: ClinicalModule[] = [
       "Enter vitals by hand and read a risk estimate. Heart rate 40-180 bpm, SpO2 70-100 %, systolic 80-200 mmHg, diastolic and temperature.",
     icon: SlidersHorizontal,
     accent: "from-pink-hot/20 to-purple-soft/10 text-pink-hot",
-    parameters: ["Nearest-neighbour prediction", "Parameter bands"],
+    parameters: ["Served model prediction", "Parameter bands"],
   },
   {
     key: "dataset-analytics",
