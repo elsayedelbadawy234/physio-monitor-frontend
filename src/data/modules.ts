@@ -18,10 +18,10 @@ export const CLINICAL_MODULES: ClinicalModule[] = [
     name: "AI Vision & Rehabilitation",
     tagline: "Motion analysis",
     description:
-      "Camera-based rehabilitation tracking: a 33-point skeleton overlay, active joint angle, shoulder tilt asymmetry, guided rep counting and a facial pain index.",
+      "Camera-based rehabilitation tracking: a 33-point skeleton overlay, active joint angle, shoulder tilt asymmetry, guided rep counting and a face tension estimate.",
     icon: ScanFace,
     accent: "from-purple-soft/20 to-pink-hot/10 text-purple-soft",
-    parameters: ["33-point pose", "Joint angle", "Rep counter", "Pain index"],
+    parameters: ["33-point pose", "Joint angle", "Rep counter", "Face tension"],
   },
   {
     key: "patient-records",

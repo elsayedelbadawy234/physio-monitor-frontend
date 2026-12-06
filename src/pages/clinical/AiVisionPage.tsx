@@ -263,7 +263,7 @@ export default function AiVisionPage() {
       setEverDetected((v) => v || m.poseFound || m.faceFound);
       drawPhoto();
       if (!m.poseFound) toast.warning(t("No body detected"), t("Make sure the whole upper body is visible, with good light."));
-      else if (!m.faceFound) toast.info(t("No face detected"), t("The skeleton was found, but no face. The pain index needs a clear face."));
+      else if (!m.faceFound) toast.info(t("No face detected"), t("The skeleton was found, but no face. The face tension estimate needs a clear face."));
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -463,7 +463,7 @@ export default function AiVisionPage() {
   return (
     <div className="space-y-4">
       <Alert variant="info" title={t("Pose and face detection in your browser")}>
-        {t("Pose and face landmarks are computed inside this tab. Video and photos never leave the device. The pain index is an estimate from face geometry, not a clinical measurement.")}
+        {t("Pose and face landmarks are computed inside this tab. Video and photos never leave the device. The face tension estimate comes from face geometry, not a clinical measurement.")}
       </Alert>
 
       {/* Controls */}
