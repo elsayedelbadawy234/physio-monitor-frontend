@@ -9,6 +9,7 @@ interface AuthContextValue {
   /** True while a stored token is being checked against the API on first load. */
   loading: boolean;
   signIn: (email: string, password: string, remember: boolean) => Promise<void>;
+  signUp: (email: string, password: string, fullName: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -58,12 +59,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(toSessionUser(result.user));
   }, []);
 
+  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
+    const result = await auth.register(fullName, email.trim(), password);
+    saveToken(result.token, true);
+    setUser(toSessionUser(result.user));
+  }, []);
+
   const signOut = useCallback(() => {
     clearToken();
     setUser(null);
   }, []);
 
-  const value = useMemo<AuthContextValue>(() => ({ user, loading, signIn, signOut }), [user, loading, signIn, signOut]);
+  const value = useMemo<AuthContextValue>(() => ({ user, loading, signIn, signUp, signOut }), [user, loading, signIn, signUp, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

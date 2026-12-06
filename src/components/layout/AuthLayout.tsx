@@ -52,7 +52,7 @@ export default function AuthLayout({
 
           <p className="mx-auto flex max-w-[440px] items-center justify-center gap-2 text-center text-[11px] leading-relaxed text-muted/60">
             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            {t("Your account and clinical data stay in this browser on this device.")}
+            {t("Your account and clinical data are stored on our server, in your account.")}
           </p>
         </div>
 

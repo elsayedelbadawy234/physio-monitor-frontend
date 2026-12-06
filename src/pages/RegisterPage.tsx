@@ -8,7 +8,8 @@ import Input from "../components/common/Input";
 import PasswordInput from "../components/common/PasswordInput";
 import Checkbox from "../components/common/Checkbox";
 import Modal from "../components/common/Modal";
-import { accountExists, createAccount } from "../data/accounts";
+import { ApiError } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { passwordStrength, validateConfirmPassword, validateEmail, validateName, validatePassword, validatePhone } from "../utils/validators";
 import { cn } from "../utils/cn";
 import type { FieldErrors } from "../types";
@@ -24,6 +25,7 @@ const STRENGTH_STYLES = {
 export default function RegisterPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const { signUp } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -32,7 +34,7 @@ export default function RegisterPage() {
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<FieldErrors<RegisterField>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [created, setCreated] = useState(false);
+  const [created] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
 
   const strength = STRENGTH_STYLES[passwordStrength(password)];
@@ -51,17 +53,25 @@ export default function RegisterPage() {
       terms: terms ? undefined : t("Accept the terms to continue."),
     };
 
-    if (!nextErrors.email && accountExists(email)) {
-      nextErrors.email = t("An account with this email already exists on this device.");
-    }
-
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
 
     setSubmitting(true);
-    await createAccount({ name: fullName, email, password });
-    setSubmitting(false);
-    setCreated(true);
+    try {
+      await signUp(email.trim(), password, fullName.trim());
+      navigate("/app", { replace: true });
+    } catch (error) {
+      setErrors({
+        email:
+          error instanceof ApiError && error.status === 409
+            ? t("An account with this email already exists. Sign in instead.")
+            : error instanceof ApiError
+              ? error.message
+              : t("The account could not be created. Try again."),
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -72,7 +82,7 @@ export default function RegisterPage() {
       panelPoints={[
         t("One profile for monitoring, rehabilitation and records"),
         t("Your name appears across every clinical page"),
-        t("Patients and sessions stay in this browser"),
+        t("Patients and sessions are stored on the server, in your account"),
       ]}
     >
       {created ? (

@@ -288,6 +288,12 @@ export const auth = {
       body: JSON.stringify({ email, password }),
       auth: false,
     }),
+  register: (full_name: string, email: string, password: string) =>
+    request<{ token: string; expires_in: string; user: ApiUser }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ full_name, email, password }),
+      auth: false,
+    }),
   me: () => request<ApiUser>("/auth/me"),
   changePassword: (current_password: string, new_password: string) =>
     request<{ status: string }>("/auth/change-password", {
