@@ -19,8 +19,8 @@ import { useToast } from "../../context/ToastContext";
 import { useClinical } from "../../context/ClinicalContext";
 import { assessVitals, loadDataset, overallSeverity } from "../../data/dataset";
 import type { Dataset, VitalsInput } from "../../data/dataset";
-import { ApiError, readings as readingsApi } from "../../api/client";
-import type { ApiPrediction, ApiReading } from "../../api/client";
+import { ApiError, predictions as predictionsApi, readings as readingsApi } from "../../api/client";
+import type { ApiModelStatus, ApiReading, ApiTriage } from "../../api/client";
 import { cn } from "../../utils/cn";
 
 type Source = "device" | "dataset";
@@ -56,7 +56,7 @@ export default function LiveMonitorPage() {
   const [deviceReading, setDeviceReading] = useState<Reading | null>(null);
   const [deviceReadingId, setDeviceReadingId] = useState<string | null>(null);
   const [deviceHistory, setDeviceHistory] = useState<number[]>([]);
-  const [apiPrediction, setApiPrediction] = useState<ApiPrediction | null>(null);
+  const [apiPrediction, setApiPrediction] = useState<{ triage: ApiTriage; model: ApiModelStatus } | null>(null);
   const [predicting, setPredicting] = useState(false);
 
   const [dataset, setDataset] = useState<Dataset | null>(null);
@@ -121,12 +121,6 @@ export default function LiveMonitorPage() {
   const findings = useMemo(() => (reading ? assessVitals(reading) : []), [reading]);
   const severity = findings.length ? overallSeverity(findings) : undefined;
 
-  /** Dataset playback keeps its own in-browser match; device readings use the served model. */
-  const datasetPrediction = useMemo(() => {
-    if (source !== "dataset" || !dataset || !reading) return null;
-    return dataset.predict(reading);
-  }, [source, dataset, reading]);
-
   const hasSignal = !!reading && [reading.hr, reading.spo2, reading.sys, reading.dia, reading.temp].some((v) => Number.isFinite(v));
   const status = !hasSignal ? "idle" : paused ? "paused" : "live";
 
@@ -166,6 +160,39 @@ export default function LiveMonitorPage() {
     const id = window.setInterval(() => void fetchLatest(), POLL_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, [connected, source, fetchLatest]);
+
+  /* ---------------- dataset record -> served model ---------------- */
+  useEffect(() => {
+    if (source !== "dataset" || !dataset || datasetIndex < 0) {
+      setApiPrediction(null);
+      return;
+    }
+    const row = dataset.record(datasetIndex);
+    let cancelled = false;
+    setPredicting(true);
+    predictionsApi
+      .estimate({
+        heart_rate: row.hr,
+        spo2: row.spo2,
+        systolic_bp: Math.round(row.sys),
+        diastolic_bp: Math.round(row.dia),
+        temperature_c: row.temp,
+        temperature_source: "external_thermometer",
+        fall_detected: false,
+      })
+      .then((answer) => {
+        if (!cancelled) setApiPrediction(answer);
+      })
+      .catch(() => {
+        if (!cancelled) setApiPrediction(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPredicting(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [source, dataset, datasetIndex]);
 
   const connect = () => {
     if (!patient) {
@@ -458,40 +485,6 @@ export default function LiveMonitorPage() {
         <Panel title={t("Clinical Prediction")} icon={Brain} className="xl:col-span-5">
           {!hasSignal ? (
             <EmptyState title={t("Waiting for a reading")}>{t("The nearest records in the dataset are matched as soon as values arrive.")}</EmptyState>
-          ) : source === "dataset" && datasetPrediction ? (
-            <div className="space-y-3">
-              <ClinicalResultCard
-                eyebrow={t("Predicted disease")}
-                headline={datasetPrediction.disease}
-                tone={panelTone}
-                confidenceLabel={t("Neighbour agreement: {value}%", { value: datasetPrediction.confidence.toFixed(1) })}
-                confidence={datasetPrediction.confidence}
-                badges={[
-                  { tone: panelTone, label: severity === "critical" ? t("Needs attention") : severity === "warning" ? t("Monitor closely") : t("Stable") },
-                  ...(datasetRecord ? [{ tone: "info" as const, label: t("Sheet label: {label}", { label: t(datasetRecord.disease) }) }] : []),
-                ]}
-                message={t("Matched against the {k} nearest records in the {total} record dataset.", { k: datasetPrediction.k, total: dataset?.size.toLocaleString() ?? "60,000" })}
-              />
-              <ul className="space-y-1.5">
-                {datasetPrediction.votes.slice(0, 4).map((vote) => (
-                  <li key={vote.cls} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-32 shrink-0 truncate text-muted">{t(vote.cls)}</span>
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                      <span className="block h-full rounded-full bg-cyan-bright/70" style={{ width: `${Math.max(2, vote.share)}%` }} />
-                    </span>
-                    <span className="w-12 shrink-0 text-end tabular-nums text-ink">{vote.share.toFixed(0)}%</span>
-                  </li>
-                ))}
-              </ul>
-              <ul className="space-y-1 border-t border-white/10 pt-2">
-                {findings.map((finding) => (
-                  <li key={finding.key} className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="text-muted">{t(finding.label)}</span>
-                    <span className={cn("font-medium", finding.severity === "critical" ? "text-danger" : finding.severity === "warning" ? "text-warning" : "text-ink")}>{t(finding.value)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
           ) : model && model.available ? (
             <div className="space-y-3">
               <ClinicalResultCard

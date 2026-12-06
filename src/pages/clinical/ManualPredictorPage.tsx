@@ -6,12 +6,12 @@ import StatusPill from "../../components/clinical/StatusPill";
 import { ErrorState, LoadingBlock } from "../../components/clinical/States";
 import Button from "../../components/common/Button";
 import ClinicalResultCard from "../../components/clinical/ClinicalResultCard";
-import DataTable from "../../components/ui/DataTable";
-import type { Column } from "../../components/ui/DataTable";
 import { TextInput } from "../../components/ui/FormControls";
 import { useToast } from "../../context/ToastContext";
 import { assessVitals, loadDataset, overallSeverity, REFERENCE_BANDS } from "../../data/dataset";
-import type { Dataset, Prediction, VitalsInput } from "../../data/dataset";
+import type { Dataset, VitalsInput } from "../../data/dataset";
+import { ApiError, predictions as predictionsApi } from "../../api/client";
+import type { ApiModelStatus, ApiTriage } from "../../api/client";
 import { cn } from "../../utils/cn";
 
 type Key = keyof VitalsInput;
@@ -58,7 +58,9 @@ export default function ManualPredictorPage() {
   const [values, setValues] = useState<Record<Key, string>>(EMPTY);
   const [fall, setFall] = useState(false);
   const [touched, setTouched] = useState(false);
-  const [result, setResult] = useState<{ input: VitalsInput; prediction: Prediction } | null>(null);
+  const [result, setResult] = useState<{ input: VitalsInput; model: ApiModelStatus; triage: ApiTriage } | null>(null);
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState("");
   const [showMethod, setShowMethod] = useState(false);
 
   const load = useCallback(() => {
@@ -78,13 +80,12 @@ export default function ManualPredictorPage() {
     setResult(null);
   };
 
-  const run = () => {
+  const run = async () => {
     setTouched(true);
     if (hasErrors) {
       toast.error(t("Check the highlighted fields"), t("Every parameter needs a value inside its range."));
       return;
     }
-    if (!dataset) return;
     const input: VitalsInput = {
       hr: Number(values.hr),
       spo2: Number(values.spo2),
@@ -92,7 +93,24 @@ export default function ManualPredictorPage() {
       dia: Number(values.dia),
       temp: Number(values.temp),
     };
-    setResult({ input, prediction: dataset.predict(input) });
+    setRunning(true);
+    setRunError("");
+    try {
+      const answer = await predictionsApi.estimate({
+        heart_rate: input.hr,
+        spo2: input.spo2,
+        systolic_bp: Math.round(input.sys),
+        diastolic_bp: Math.round(input.dia),
+        temperature_c: input.temp,
+        temperature_source: "external_thermometer",
+        fall_detected: fall,
+      });
+      setResult({ input, model: answer.model, triage: answer.triage });
+    } catch (error) {
+      setRunError(error instanceof ApiError ? error.message : t("The model could not be reached. Try again."));
+    } finally {
+      setRunning(false);
+    }
   };
 
   const reset = () => {
@@ -105,16 +123,6 @@ export default function ManualPredictorPage() {
 
   const findings = useMemo(() => (result ? assessVitals({ ...result.input, fall }) : []), [result, fall]);
   const severity = findings.length ? overallSeverity(findings) : "normal";
-
-  const neighbourColumns: Column<{ n: number; disease: string; hr: number; spo2: number; sys: number; dia: number; temp: number; distance: number }>[] = [
-    { key: "n", header: t("Record"), cell: (row) => row.n },
-    { key: "disease", header: t("Class"), cell: (row) => t(row.disease) },
-    { key: "hr", header: "HR", cell: (row) => row.hr.toFixed(0) },
-    { key: "spo2", header: "SpO2", cell: (row) => row.spo2.toFixed(0) },
-    { key: "bp", header: t("Blood pressure"), cell: (row) => `${row.sys.toFixed(0)}/${row.dia.toFixed(0)}` },
-    { key: "temp", header: t("Temperature"), cell: (row) => row.temp.toFixed(1) },
-    { key: "distance", header: t("Distance"), cell: (row) => row.distance.toFixed(2) },
-  ];
 
   return (
     <div className="space-y-4">
@@ -187,46 +195,58 @@ export default function ManualPredictorPage() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={run} loading={!dataset && !datasetError} disabled={!dataset} iconLeft={<Play aria-hidden="true" className="h-4 w-4" />}>{t("Run Prediction")}</Button>
+            <Button onClick={() => void run()} loading={running} iconLeft={<Play aria-hidden="true" className="h-4 w-4" />}>{t("Run Prediction")}</Button>
             <Button variant="secondary" onClick={reset} iconLeft={<RotateCcw aria-hidden="true" className="h-4 w-4" />}>{t("Clear Values")}</Button>
             {touched && hasErrors && <span className="text-[12px] text-danger">{t("Fix the highlighted fields to continue.")}</span>}
           </div>
         </Panel>
 
         <Panel title={t("Result")} icon={ClipboardList} className="xl:col-span-5">
-          {!dataset && !datasetError ? (
-            <LoadingBlock label={t("Loading the dataset")} className="min-h-[260px]" />
+          {running ? (
+            <LoadingBlock label={t("Running the model on the server")} className="min-h-[260px]" />
+          ) : runError ? (
+            <ErrorState title={t("The model did not answer")} onRetry={() => void run()}>{runError}</ErrorState>
           ) : !result ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center gap-2 text-center">
               <ClipboardList aria-hidden="true" className="h-10 w-10 text-muted/50" />
               <p className="text-sm font-semibold text-ink">{t("No result yet")}</p>
               <p className="max-w-xs text-[13px] text-muted">{t("Enter the vitals and choose Run Prediction.")}</p>
             </div>
-          ) : (
+          ) : result.model.available ? (
             <div className="space-y-4" aria-live="polite">
               <ClinicalResultCard
                 eyebrow={t("Predicted disease")}
-                headline={result.prediction.disease}
+                headline={result.model.label ?? "--"}
                 tone={severity === "critical" ? "critical" : severity === "warning" ? "warning" : "normal"}
                 headlineSize="md"
-                confidenceLabel={t("Neighbour agreement: {value}%", { value: result.prediction.confidence.toFixed(1) })}
-                confidence={result.prediction.confidence}
+                confidenceLabel={t("Model probability: {value}%", { value: ((result.model.confidence ?? 0) * 100).toFixed(1) })}
+                confidence={(result.model.confidence ?? 0) * 100}
                 badges={[
                   { tone: severity === "critical" ? "critical" : severity === "warning" ? "warning" : "normal", label: severity === "critical" ? t("Needs attention") : severity === "warning" ? t("Monitor closely") : t("Stable") },
                 ]}
-                message={t("Matched against the {k} nearest records in the dataset.", { k: result.prediction.k })}
+                message={t("Served by the {name} v{version} running on the server, from the five values you entered.", { name: result.model.name ?? "model", version: result.model.version ?? "1.0.0" })}
+                footnote={result.model.disclaimer}
               />
               <ul className="space-y-1.5">
-                {result.prediction.votes.slice(0, 4).map((vote) => (
-                  <li key={vote.cls} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-32 shrink-0 truncate text-muted">{t(vote.cls)}</span>
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                      <span className="block h-full rounded-full bg-cyan-bright/70" style={{ width: `${Math.max(2, vote.share)}%` }} />
-                    </span>
-                    <span className="w-12 shrink-0 text-end tabular-nums text-ink">{vote.share.toFixed(0)}%</span>
-                  </li>
-                ))}
+                {Object.entries(result.model.probabilities ?? {})
+                  .map(([cls, share]) => ({ cls, share: share * 100 }))
+                  .sort((a, b) => b.share - a.share)
+                  .map((vote) => (
+                    <li key={vote.cls} className="flex items-center gap-2 text-[12px]">
+                      <span className="w-32 shrink-0 truncate text-muted">{t(vote.cls)}</span>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                        <span className="block h-full rounded-full bg-cyan-bright/70" style={{ width: `${Math.max(2, vote.share)}%` }} />
+                      </span>
+                      <span className="w-12 shrink-0 text-end tabular-nums text-ink">{vote.share.toFixed(1)}%</span>
+                    </li>
+                  ))}
               </ul>
+            </div>
+          ) : (
+            <div className="flex min-h-[260px] flex-col items-center justify-center gap-2 text-center">
+              <ClipboardList aria-hidden="true" className="h-10 w-10 text-muted/50" />
+              <p className="text-sm font-semibold text-ink">{t("No model output for these values")}</p>
+              <p className="max-w-xs text-[13px] text-muted">{result.model.message ?? t("The model did not return a result.")}</p>
             </div>
           )}
         </Panel>
@@ -250,25 +270,14 @@ export default function ManualPredictorPage() {
             </ul>
           </Panel>
 
-          <Panel title={t("Closest Records")} icon={ClipboardList}>
-            <DataTable
-              caption={t("Nearest records used for this prediction")}
-              columns={neighbourColumns}
-              rows={result.prediction.neighbours.map((neighbour) => ({
-                n: neighbour.n,
-                disease: neighbour.disease,
-                hr: dataset?.hr[neighbour.index] ?? 0,
-                spo2: dataset?.spo2[neighbour.index] ?? 0,
-                sys: dataset?.sys[neighbour.index] ?? 0,
-                dia: dataset?.dia[neighbour.index] ?? 0,
-                temp: dataset?.temp[neighbour.index] ?? 0,
-                distance: neighbour.distance,
-              }))}
-              rowKey={(row) => String(row.n)}
-              minWidth={520}
-              compact
-            />
-            <p className="mt-2 text-[12px] text-muted">{t("Distance is measured on the five standardised vitals, so a smaller number means a closer record.")}</p>
+          <Panel title={t("The served model")} icon={ClipboardList}>
+            <ul className="space-y-1.5 text-[12.5px] text-muted">
+              <li>{t("Model: {name} v{version}", { name: result.model.name ?? "--", version: result.model.version ?? "--" })}</li>
+              <li>{t("Inputs: heart rate, SpO2, systolic and diastolic blood pressure, temperature, fall flag, and the four alert columns the model derives from them.")}</li>
+              <li>{t("Training data: a synthetic dataset whose labels were generated from the same vital signs, so a high probability means the reading resembles the training rows, not that a disease was found.")}</li>
+              <li>{t("Triage flags on this reading: {flags}", { flags: result.triage.flags.length ? result.triage.flags.map((f) => t(f.code)).join(", ") : t("none") })}</li>
+            </ul>
+            {result.model.method && <p className="mt-2 text-[11.5px] leading-relaxed text-muted/80">{result.model.method}</p>}
           </Panel>
         </div>
       )}
@@ -279,11 +288,11 @@ export default function ManualPredictorPage() {
         </button>
         {showMethod && (
           <ul className="mt-2 list-disc space-y-1 ps-5 text-[12.5px] text-muted">
-            <li>{t("Each reading is compared with all {total} records in the dataset.", { total: dataset ? dataset.size.toLocaleString() : "60,000" })}</li>
-            <li>{t("The five vitals are standardised, then the 25 nearest records are collected.")}</li>
-            <li>{t("Their classes are weighted by distance and the strongest class becomes the prediction.")}</li>
-            <li>{t("Neighbour agreement is the share of that weighted vote the winning class holds.")}</li>
+            <li>{t("The five values are sent to the server, which runs the stored Random Forest and returns a label with its probabilities.")}</li>
+            <li>{t("Nothing is stored: the values are not saved as a reading for any patient.")}</li>
+            <li>{t("The model was trained on a synthetic dataset of {total} rows whose label column was generated from the same vital signs.", { total: dataset ? dataset.size.toLocaleString() : "60,000" })}</li>
             <li>{t("Reference bands are the ranges covered by the records whose alert columns read normal.")}</li>
+            <li>{t("The output is not a diagnosis and must not be used for clinical decisions.")}</li>
           </ul>
         )}
       </Panel>

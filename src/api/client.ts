@@ -339,6 +339,17 @@ export interface ManualReadingInput {
   is_synthetic?: boolean;
 }
 
+export interface PredictInput {
+  heart_rate?: number | null;
+  spo2?: number | null;
+  systolic_bp?: number | null;
+  diastolic_bp?: number | null;
+  temperature_c?: number | null;
+  temperature_source?: "external_thermometer" | "device_sensor_die" | null;
+  fall_detected?: boolean | null;
+  sensor_accuracy_pct?: number | null;
+}
+
 export const readings = {
   list: (patientId: string, limit = 100) =>
     request<ListResponse<ApiReading>>(`/patients/${enc(patientId)}/readings?limit=${limit}`),
@@ -349,6 +360,15 @@ export const readings = {
     request<ApiReading>(`/patients/${enc(patientId)}/readings`, { method: "POST", body: JSON.stringify(body) }),
   predict: (readingId: string) =>
     request<ApiPrediction>(`/readings/${enc(readingId)}/predict`, { method: "POST", body: JSON.stringify({}) }),
+};
+
+/** Stateless model call: values in, triage + model out, nothing stored. */
+export const predictions = {
+  estimate: (body: PredictInput) =>
+    request<{ triage: ApiTriage; model: ApiModelStatus }>("/predict", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
 
 /* --------------------------------------------------------------- sessions */

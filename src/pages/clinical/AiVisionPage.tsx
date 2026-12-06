@@ -408,7 +408,7 @@ export default function AiVisionPage() {
     const label = `${exercise.name} (${side === "both" ? "both sides" : side === "left" ? "Left side" : "Right side"})`;
     // The camera estimates a facial pain index (0-100 %). That is not a clinical pain
     // score, so it goes into the session notes instead of the pain_score field.
-    const cameraNote = `Camera estimate: ${m.reps} reps of ${target}, joint angle ${angle} deg, facial pain index ${Math.round(m.pain)}%.`;
+    const cameraNote = `Camera estimate: ${m.reps} reps of ${target}, joint angle ${angle} deg, face tension estimate ${Math.round(m.pain)}% from landmark geometry (not a pain score).`;
     const sessionNotes = [notes.trim(), cameraNote].filter(Boolean).join(" ");
     setSaving(true);
     addSession({ exercise: label, reps: m.reps, painScore: null, notes: sessionNotes })
@@ -438,15 +438,15 @@ export default function AiVisionPage() {
     { key: "rom", label: t("Repetition counted"), active: hasData && m.reps > 0, tone: "good", detail: t("Angle {angle}°, {reps} counted by the angle thresholds", { angle: m.angle.toFixed(1), reps: m.reps }) },
     { key: "asym", label: t("Asymmetry"), active: hasData && asymmetry, tone: "warn", detail: t("Tilt above 8° between shoulders") },
     { key: "opt", label: t("Optimal Form"), active: hasData && optimal, tone: "good", detail: t("Alignment and comfort within the limits") },
-    { key: "mod", label: t("Moderate Discomfort"), active: hasData && moderate, tone: "warn", detail: t("Facial pain index 35% to 64%") },
-    { key: "high", label: t("High Distress / Exertion"), active: hasData && high, tone: "bad", detail: t("Facial pain index 65% or higher") },
+    { key: "mod", label: t("Some Face Tension"), active: hasData && moderate, tone: "warn", detail: t("Face tension estimate 35% to 64%, from landmark geometry") },
+    { key: "high", label: t("Strong Face Tension"), active: hasData && high, tone: "bad", detail: t("Face tension estimate 65% or higher, from landmark geometry") },
   ];
   const banner = !hasData
     ? { tone: "neutral" as const, text: t("Waiting for a camera frame or an image") }
     : high
-      ? { tone: "danger" as const, text: t("High distress or exertion, pause the exercise") }
+      ? { tone: "warning" as const, text: t("Strong face tension in this frame. It is an estimate from face landmarks, not a pain score.") }
       : moderate || asymmetry
-        ? { tone: "warning" as const, text: t("Moderate discomfort or shoulder tilt detected") }
+        ? { tone: "warning" as const, text: t("Some face tension, or a shoulder tilt above 8 degrees") }
         : { tone: "success" as const, text: t("Optimal form and comfortable exercise level") };
   const stageText = !hasData ? "--" : m.stage === "UP" ? t("Up position") : t("Down position");
   const showCamControls = mode !== "upload";
@@ -503,7 +503,7 @@ export default function AiVisionPage() {
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={skeleton} onChange={(e) => setSkeleton(e.target.checked)} className="h-4 w-4 accent-cyan-400" />{t("Draw Full Body Skeleton & 33 Dots")}</label>
-        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={faceDots} onChange={(e) => setFaceDots(e.target.checked)} className="h-4 w-4 accent-cyan-400" />{t("Draw Facial Pain & Expression Dots")}</label>
+        <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink"><input type="checkbox" checked={faceDots} onChange={(e) => setFaceDots(e.target.checked)} className="h-4 w-4 accent-cyan-400" />{t("Draw face-landmark dots")}</label>
         <Button variant="secondary" size="sm" onClick={() => resetCounter(true)} iconLeft={<RotateCcw aria-hidden="true" className="h-4 w-4" />} className="sm:ms-auto">{t("Reset Rep Counter & Snapshot")}</Button>
       </div>
 
@@ -625,12 +625,12 @@ export default function AiVisionPage() {
                     ]
                   : []),
                 { label: t("Shoulder Tilt Asymmetry"), value: hasData ? `${m.tilt.toFixed(1)}°` : "--", tone: asymmetry && hasData ? "text-warning" : "text-ink" },
-                { label: t("Facial Pain & Distress Index"), value: hasData ? `${m.pain.toFixed(1)}%` : "--", tone: high ? "text-danger" : moderate ? "text-warning" : "text-ink" },
+                { label: t("Face Tension Estimate"), value: hasData ? `${m.pain.toFixed(1)}%` : "--", tone: high ? "text-warning" : moderate ? "text-warning" : "text-ink" },
                 { label: t("Completed Repetitions"), value: `${repsDone} / ${target}`, tone: "text-ink", span: side === "both" },
                 { label: t("Current Exercise Stage"), value: stageText, tone: "text-ink", span: true },
               ]}
             />
-            <StatusBanner className="mt-3" tone={banner.tone === "danger" ? "danger" : banner.tone === "warning" ? "warning" : banner.tone === "success" ? "success" : "neutral"} icon={banner.tone === "success" ? CheckCircle2 : Frown}>
+            <StatusBanner className="mt-3" tone={banner.tone === "warning" ? "warning" : banner.tone === "success" ? "success" : "neutral"} icon={banner.tone === "success" ? CheckCircle2 : Frown}>
               {banner.text}
             </StatusBanner>
           </Panel>
