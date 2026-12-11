@@ -246,6 +246,7 @@ export const AR: Record<string, string> = {
  "Fall Status": "حالة السقوط",
  "Fall detected": "تم رصد سقوط",
  "Fall detection": "كشف السقوط",
+ "Threshold flags": "تنبيهات الحدود",
  "Fall event detected": "تم رصد حدث سقوط",
  "Feature": "الخاصية",
  "Feature Means by Class": "متوسطات الخصائص حسب الفئة",
