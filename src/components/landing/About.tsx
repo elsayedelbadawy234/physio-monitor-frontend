@@ -5,7 +5,7 @@ import Reveal from "../common/Reveal";
 import SectionHeading from "../common/SectionHeading";
 
 const INCLUDED = [
-  "Live vitals and ECG in one monitoring view",
+  "Live heart rate and SpO2 with an ECG-style trace animated at the measured pulse",
   "Camera-based rehabilitation tracking with joint angles",
   "Patient records and PDF clinical reports",
   "Charts and trends across patients and sessions",
