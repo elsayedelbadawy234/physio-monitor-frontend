@@ -23,6 +23,41 @@ function stat(stats: Record<string, { count: number; min: number; max: number; m
   return `${entry.min} – ${entry.max} (mean ${entry.mean})`;
 }
 
+/**
+ * A patient profile value, printed as recorded. A value that is absent prints
+ * "not recorded"; nothing is defaulted, imputed or replaced with a dash.
+ */
+function recorded(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return "not recorded";
+  const text = String(value).trim();
+  return text === "" ? "not recorded" : text;
+}
+
+function measurement(value: number | null | undefined, unit: string): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "not recorded";
+  return `${value} ${unit}`;
+}
+
+function ageInYears(dateOfBirth: string | null | undefined): number | null {
+  if (!dateOfBirth) return null;
+  const born = new Date(`${dateOfBirth}T00:00:00Z`);
+  if (Number.isNaN(born.getTime())) return null;
+  const today = new Date();
+  let years = today.getUTCFullYear() - born.getUTCFullYear();
+  const beforeBirthday =
+    today.getUTCMonth() < born.getUTCMonth() ||
+    (today.getUTCMonth() === born.getUTCMonth() && today.getUTCDate() < born.getUTCDate());
+  if (beforeBirthday) years -= 1;
+  return years >= 0 ? years : null;
+}
+
+function bmiValue(heightCm: number | null | undefined, weightKg: number | null | undefined): number | null {
+  if (heightCm === null || heightCm === undefined || weightKg === null || weightKg === undefined) return null;
+  if (!Number.isFinite(heightCm) || !Number.isFinite(weightKg) || heightCm <= 0 || weightKg <= 0) return null;
+  const value = weightKg / Math.pow(heightCm / 100, 2);
+  return Number.isFinite(value) ? value : null;
+}
+
 export async function generateReportFromSnapshot(report: ApiReport): Promise<string> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -109,6 +144,20 @@ export async function generateReportFromSnapshot(report: ApiReport): Promise<str
     ["Patient ID", summary.patient.id],
     ["Report ID", report.id],
     ["Generated", formatTimestamp(report.generated_at)],
+  ]);
+
+  section("Patient profile");
+  const profile = summary.patient;
+  const age = ageInYears(profile.date_of_birth);
+  const bmi = bmiValue(profile.height_cm, profile.weight_kg);
+  rows([
+    ["Age", age === null ? "not recorded" : `${age} years`],
+    ["Sex", recorded(profile.sex)],
+    ["Height", measurement(profile.height_cm, "cm")],
+    ["Weight", measurement(profile.weight_kg, "kg")],
+    ["BMI", bmi === null ? "not recorded" : bmi.toFixed(1)],
+    ["Primary condition", recorded(profile.primary_condition)],
+    ["Notes", recorded(profile.notes)],
   ]);
 
   section("Period");
