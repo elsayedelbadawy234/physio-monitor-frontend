@@ -143,7 +143,18 @@ export interface ApiSession {
 
 export interface ApiReportSummary {
   report_version: number;
-  patient: { id: string; full_name: string };
+  patient: {
+    id: string;
+    full_name: string;
+    // Optional: reports generated before the profile was added to the snapshot
+    // do not carry these, so every field stays optional.
+    date_of_birth?: string | null;
+    sex?: "male" | "female" | "other" | null;
+    height_cm?: number | null;
+    weight_kg?: number | null;
+    primary_condition?: string | null;
+    notes?: string | null;
+  };
   period: { start: string; end: string; basis?: string };
   session?: { exercise: string | null; reps: number | null; pain_score: number | null; notes: string | null } | null;
   readings: {
