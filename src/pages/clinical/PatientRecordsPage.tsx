@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { FileDown, FileText, Filter, Info, Pencil, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
+import { CalendarRange, FileDown, FileText, Filter, Info, Pencil, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
 import { useI18n } from "../../i18n";
 import Panel from "../../components/clinical/Panel";
 import StatusPill from "../../components/clinical/StatusPill";
@@ -24,6 +24,17 @@ import { ApiError, reports as reportsApi } from "../../api/client";
 import { generateReportFromSnapshot } from "../../utils/pdfReport";
 import { dash, formatShortDate, formatTimestamp } from "../../utils/format";
 
+function dayInput(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+function daysAgo(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return dayInput(date);
+}
+
 export default function PatientRecordsPage() {
   const { t } = useI18n();
   const { records, patients, patient: activePatient, setPatientId, addPatient, updatePatient, deletePatient, loading, error, refresh } = useClinical();
@@ -39,6 +50,11 @@ export default function PatientRecordsPage() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [periodFrom, setPeriodFrom] = useState(() => daysAgo(7));
+  const [periodTo, setPeriodTo] = useState(() => dayInput(new Date()));
+  const [periodPatient, setPeriodPatient] = useState("");
+  const [includeModel, setIncludeModel] = useState(false);
+  const [periodBusy, setPeriodBusy] = useState(false);
 
   const recordOptions = useMemo(() => records.filter((record) => !patientSel || record.patientId === patientSel), [records, patientSel]);
 
@@ -132,6 +148,39 @@ export default function PatientRecordsPage() {
     }
   };
 
+  const generatePeriodReport = async () => {
+    const patientId = periodPatient || activePatient?.id || patients[0]?.id;
+    if (!patientId) {
+      toast.warning(t("No patient selected"), t("Add a patient before generating a report."));
+      return;
+    }
+    const start = new Date(`${periodFrom}T00:00:00`);
+    const end = new Date(`${periodTo}T23:59:59`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      toast.warning(t("Check the period"), t("Pick a start date and an end date."));
+      return;
+    }
+    if (end < start) {
+      toast.warning(t("The period ends before it starts"), t("Pick an end date on or after the start date."));
+      return;
+    }
+    setPeriodBusy(true);
+    try {
+      const report = await reportsApi.create({
+        patient_id: patientId,
+        period_start: start.toISOString(),
+        period_end: end.toISOString(),
+        include_model_output: includeModel,
+      });
+      const name = await generateReportFromSnapshot(report);
+      toast.success(t("Report exported"), name);
+    } catch (err) {
+      toast.error(t("PDF export failed"), err instanceof ApiError ? err.message : t("Unknown error. Try again."));
+    } finally {
+      setPeriodBusy(false);
+    }
+  };
+
   const patientColumns: Column<Patient>[] = [
     { key: "id", header: t("Patient ID"), cell: (row) => <span className="font-mono text-[11px] text-cyan-bright" dir="ltr">{row.id.slice(0, 8)}</span> },
     { key: "name", header: t("Name"), cell: (row) => row.name },
@@ -167,7 +216,23 @@ export default function PatientRecordsPage() {
     { key: "spo2", header: "SpO2", cell: (row) => dash(row.spo2, 1, "%") },
     { key: "bp", header: t("Blood pressure"), cell: (row) => (row.sys === null || row.dia === null ? <span className="text-muted">{t("Not measured")}</span> : `${Math.round(row.sys)}/${Math.round(row.dia)}`) },
     { key: "temp", header: t("Temp"), cell: (row) => dash(row.temp, 1, "°C") },
-    { key: "flags", header: t("Quality"), className: "max-w-[220px]", cell: (row) => (row.flags.length ? <span className="text-[11px] text-muted">{row.flags.map((flag) => t(FLAG_LABEL[flag] ?? flag)).join(" · ")}</span> : <span className="text-muted">--</span>) },
+    {
+      key: "flags",
+      header: t("Quality"),
+      className: "max-w-[220px]",
+      cell: (row) => {
+        if (!row.flags.length) return <span className="text-muted">--</span>;
+        const labels = row.flags.map((flag) => t(FLAG_LABEL[flag] ?? flag));
+        const shown = labels.slice(0, 2).join(" · ");
+        const extra = labels.length - 2;
+        return (
+          <span className="text-[11px] text-muted" title={labels.join(" · ")}>
+            {shown}
+            {extra > 0 ? ` · +${extra}` : ""}
+          </span>
+        );
+      },
+    },
     { key: "reps", header: t("Reps"), cell: (row) => (row.reps === null ? "--" : String(row.reps)) },
     { key: "pain", header: t("Pain"), cell: (row) => (row.pain === null ? "--" : `${row.pain} / 10`) },
     { key: "notes", header: t("Notes"), className: "max-w-[240px] truncate text-muted", cell: (row) => <span title={row.notes}>{row.notes || "--"}</span> },
@@ -198,6 +263,55 @@ export default function PatientRecordsPage() {
         ) : (
           <DataTable caption={t("Patient list")} columns={patientColumns} rows={patients} rowKey={(row) => row.id} minWidth={720} compact />
         )}
+      </Panel>
+
+      <Panel
+        title={t("Period report")}
+        icon={CalendarRange}
+        action={<span className="text-[11.5px] text-muted">{t("Measured values and threshold flags only")}</span>}
+      >
+        <div className="grid gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+          <FormField id="r-patient" label={t("Patient")}>
+            <SelectInput id="r-patient" value={periodPatient || activePatient?.id || patients[0]?.id || ""} onChange={(event) => setPeriodPatient(event.target.value)}>
+              {patients.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </SelectInput>
+          </FormField>
+          <FormField id="r-from" label={t("From")}>
+            <TextInput id="r-from" type="date" value={periodFrom} onChange={(event) => setPeriodFrom(event.target.value)} />
+          </FormField>
+          <FormField id="r-to" label={t("To")}>
+            <TextInput id="r-to" type="date" value={periodTo} onChange={(event) => setPeriodTo(event.target.value)} />
+          </FormField>
+          <div className="flex flex-col justify-end gap-1.5">
+            <span className="text-[12px] font-medium text-muted">{t("Quick range")}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {[7, 30, 90].map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => { setPeriodFrom(daysAgo(days)); setPeriodTo(dayInput(new Date())); }}
+                  className="rounded-lg border border-white/12 px-2.5 py-1.5 text-[11.5px] text-muted transition-colors hover:border-cyan-bright/40 hover:text-ink"
+                >
+                  {t("{n} days", { n: days })}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col justify-end">
+            <Button onClick={() => void generatePeriodReport()} loading={periodBusy} iconLeft={<FileDown aria-hidden="true" className="h-4 w-4" />}>
+              {t("Generate PDF Report")}
+            </Button>
+          </div>
+        </div>
+        <label className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-muted">
+          <input type="checkbox" checked={includeModel} onChange={(event) => setIncludeModel(event.target.checked)} className="mt-0.5 accent-cyan-400" />
+          <span>
+            {t("Add the model output as an appendix")}
+            <span className="block text-[11.5px] text-muted/80">
+              {t("Off by default. The report lists what was measured; the appendix adds the served model's label per reading and states that it was trained on synthetic data and is not a diagnosis.")}
+            </span>
+          </span>
+        </label>
       </Panel>
 
       <Panel

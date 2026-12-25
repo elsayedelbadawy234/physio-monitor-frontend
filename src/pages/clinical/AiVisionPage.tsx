@@ -438,15 +438,15 @@ export default function AiVisionPage() {
     { key: "rom", label: t("Repetition counted"), active: hasData && m.reps > 0, tone: "good", detail: t("Angle {angle}°, {reps} counted by the angle thresholds", { angle: m.angle.toFixed(1), reps: m.reps }) },
     { key: "asym", label: t("Asymmetry"), active: hasData && asymmetry, tone: "warn", detail: t("Tilt above 8° between shoulders") },
     { key: "opt", label: t("Optimal Form"), active: hasData && optimal, tone: "good", detail: t("Alignment and comfort within the limits") },
-    { key: "mod", label: t("Some Face Tension"), active: hasData && moderate, tone: "warn", detail: t("Face tension estimate 35% to 64%, from landmark geometry") },
-    { key: "high", label: t("Strong Face Tension"), active: hasData && high, tone: "bad", detail: t("Face tension estimate 65% or higher, from landmark geometry") },
+    { key: "mod", label: t("Face tension estimate: moderate"), active: hasData && moderate, tone: "warn", detail: t("Face tension estimate 35% to 64%, from landmark geometry by a fixed formula; not a measurement") },
+    { key: "high", label: t("Face tension estimate: high"), active: hasData && high, tone: "bad", detail: t("Face tension estimate 65% or higher, from landmark geometry by a fixed formula; not a measurement") },
   ];
   const banner = !hasData
     ? { tone: "neutral" as const, text: t("Waiting for a camera frame or an image") }
     : high
-      ? { tone: "warning" as const, text: t("Strong face tension in this frame. It is an estimate from face landmarks, not a pain score.") }
+      ? { tone: "warning" as const, text: t("The face tension estimate is high in this frame. It is derived from face landmark geometry by a fixed formula, not measured and not a pain score.") }
       : moderate || asymmetry
-        ? { tone: "warning" as const, text: t("Some face tension, or a shoulder tilt above 8 degrees") }
+        ? { tone: "warning" as const, text: t("The face tension estimate is moderate, or the shoulder tilt is above 8 degrees") }
         : { tone: "success" as const, text: t("Optimal form and comfortable exercise level") };
   const stageText = !hasData ? "--" : m.stage === "UP" ? t("Up position") : t("Down position");
   const showCamControls = mode !== "upload";

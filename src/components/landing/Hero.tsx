@@ -40,7 +40,7 @@ export default function Hero() {
 
           <Reveal delay={0.16}>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted sm:text-[15px]">
-              {t("Live vitals and ECG, camera-based rehabilitation tracking, patient records with PDF reports and clinical insights, together in one clear workspace.")}
+              {t("Live heart rate and SpO2, with an ECG-style trace animated at the measured pulse rate, camera-based rehabilitation tracking, patient records with PDF reports and clinical insights, together in one clear workspace.")}
             </p>
           </Reveal>
 

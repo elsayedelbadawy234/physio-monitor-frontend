@@ -8,7 +8,7 @@ export const WORKFLOW_STEPS: WorkflowStep[] = [
     index: "01",
     title: "Physiological Data",
     description:
-      "Heart rate, SpO2, body temperature and ECG samples are captured from the patient's sensors.",
+      "Heart rate and SpO2 are captured from the patient's sensor; blood pressure and temperature can be added by hand.",
     icon: Cpu,
   },
   {

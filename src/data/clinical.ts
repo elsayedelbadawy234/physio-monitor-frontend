@@ -79,4 +79,5 @@ export const FLAG_LABEL: Record<string, string> = {
   synthetic_data: "Synthetic data",
   no_finger_detected: "No finger detected",
   fall_reported: "Fall reported",
+  values_completed_by_hand: "Completed by hand",
 };

@@ -78,8 +78,77 @@ export interface ApiReading {
   finger_detected: boolean | null;
   quality_flags: string[];
   is_synthetic: boolean;
+  /** Values a clinician added to this reading from a cuff or a thermometer. */
+  completion?: ApiReadingCompletion | null;
+  /** Which of this reading's values were entered by hand rather than measured. */
+  values_completed_by_hand?: string[];
   triage: ApiTriage;
   not_measured_notes: ApiNotMeasuredNote[];
+}
+
+export interface ApiReadingCompletion {
+  systolic_bp: number | null;
+  diastolic_bp: number | null;
+  temperature_c: number | null;
+  temperature_source: string | null;
+  notes: string | null;
+  entered_at: string;
+}
+
+export interface ApiAgentStep {
+  id: string;
+  position: number;
+  tool: string;
+  title: string;
+  detail: string;
+  status: "ok" | "skipped" | "error";
+  data: Record<string, unknown>;
+}
+
+export interface ApiAgentProposal {
+  id: string;
+  run_id: string;
+  patient_id: string;
+  kind: "follow_up" | "session_plan" | "report_draft" | "complete_reading";
+  title: string;
+  body: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "approved" | "dismissed";
+  report_id: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface ApiAgentFinding {
+  code: string;
+  severity: "info" | "attention" | "urgent";
+  title: string;
+  detail: string;
+  evidence?: Record<string, unknown>;
+}
+
+export interface ApiAgentRun {
+  id: string;
+  patient_id: string;
+  session_id: string | null;
+  trigger: "manual" | "session_close" | "reading_completed" | "scheduled";
+  trigger_label: string;
+  status: "running" | "completed" | "failed";
+  alert_level: "info" | "attention" | "urgent" | null;
+  summary: string | null;
+  findings: ApiAgentFinding[];
+  metrics: {
+    readings_reviewed?: number;
+    sessions_reviewed?: number;
+    model?: { available?: boolean; label?: string | null; confidence?: number | null; reason?: string | null };
+    model_disclaimer?: string;
+    [key: string]: unknown;
+  };
+  error?: string | null;
+  created_at: string;
+  finished_at: string | null;
+  steps?: ApiAgentStep[];
+  proposals?: ApiAgentProposal[];
 }
 
 export interface ApiModelMatch {
@@ -141,6 +210,25 @@ export interface ApiSession {
   updated_at: string;
 }
 
+export interface ApiModelAppendixItem {
+  reading_id: string;
+  recorded_at: string;
+  scored: boolean;
+  label: string | null;
+  confidence: number | null;
+  reason: string | null;
+  missing_features: string[];
+}
+
+export interface ApiModelAppendix {
+  included: boolean;
+  scored_readings: number;
+  readings: number;
+  note: string;
+  label_meaning: string;
+  items: ApiModelAppendixItem[];
+}
+
 export interface ApiReportSummary {
   report_version: number;
   patient: { id: string; full_name: string };
@@ -156,6 +244,7 @@ export interface ApiReportSummary {
   data_integrity: { not_measured: string[]; notes: string[]; synthetic_data_present: boolean };
   clinician_notes: string | null;
   model_output_included: boolean;
+  model_appendix?: ApiModelAppendix | null;
   disclaimer: string;
 }
 
@@ -339,6 +428,14 @@ export interface ManualReadingInput {
   is_synthetic?: boolean;
 }
 
+export interface ReadingCompletionInput {
+  systolic_bp: number;
+  diastolic_bp: number;
+  temperature_c?: number | null;
+  temperature_source?: "external_thermometer" | "device_sensor_die" | null;
+  notes?: string | null;
+}
+
 export interface PredictInput {
   heart_rate?: number | null;
   spo2?: number | null;
@@ -358,6 +455,11 @@ export const readings = {
   get: (readingId: string) => request<ApiReading>(`/readings/${enc(readingId)}`),
   createManual: (patientId: string, body: ManualReadingInput) =>
     request<ApiReading>(`/patients/${enc(patientId)}/readings`, { method: "POST", body: JSON.stringify(body) }),
+  complete: (readingId: string, body: ReadingCompletionInput) =>
+    request<{ reading: ApiReading; agent_run: ApiAgentRun }>(`/readings/${enc(readingId)}/completion`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   predict: (readingId: string) =>
     request<ApiPrediction>(`/readings/${enc(readingId)}/predict`, { method: "POST", body: JSON.stringify({}) }),
 };
@@ -401,10 +503,31 @@ export const sessions = {
 export const reports = {
   forSession: (sessionId: string) =>
     request<ApiReport>(`/sessions/${enc(sessionId)}/report`, { method: "POST", body: JSON.stringify({}) }),
-  create: (body: { patient_id: string; session_id?: string; period_start?: string; period_end?: string; notes?: string | null }) =>
+  create: (body: {
+    patient_id: string;
+    session_id?: string;
+    period_start?: string;
+    period_end?: string;
+    notes?: string | null;
+    include_model_output?: boolean;
+  }) =>
     request<ApiReport>("/reports", { method: "POST", body: JSON.stringify(body) }),
   get: (id: string) => request<ApiReport>(`/reports/${enc(id)}`),
   list: (patientId: string) => request<ListResponse<Omit<ApiReport, "summary">>>(`/patients/${enc(patientId)}/reports`),
+};
+
+/* ------------------------------------------------------------- rehab agent */
+
+export const agent = {
+  run: (patientId: string, body: { session_id?: string } = {}) =>
+    request<ApiAgentRun>(`/patients/${enc(patientId)}/agent/runs`, { method: "POST", body: JSON.stringify(body) }),
+  runs: (patientId: string, limit = 20) =>
+    request<ListResponse<ApiAgentRun>>(`/patients/${enc(patientId)}/agent/runs?limit=${limit}`),
+  get: (runId: string) => request<ApiAgentRun>(`/agent/runs/${enc(runId)}`),
+  approve: (proposalId: string) =>
+    request<ApiAgentProposal>(`/agent/proposals/${enc(proposalId)}/approve`, { method: "POST", body: JSON.stringify({}) }),
+  dismiss: (proposalId: string) =>
+    request<ApiAgentProposal>(`/agent/proposals/${enc(proposalId)}/dismiss`, { method: "POST", body: JSON.stringify({}) }),
 };
 
 /* ------------------------------------------------------- device ingestion */

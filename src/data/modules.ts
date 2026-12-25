@@ -8,10 +8,10 @@ export const CLINICAL_MODULES: ClinicalModule[] = [
     name: "Dynamic Live Monitor",
     tagline: "Real-time vitals",
     description:
-      "Heart rate, SpO2, body temperature and a live ECG trace in one view, with a clinical status and confidence score.",
+      "Heart rate and SpO2 with an ECG-style trace animated at the measured pulse, with the served model's label and probability",
     icon: HeartPulse,
     accent: "from-cyan-bright/20 to-electric/10 text-cyan-bright",
-    parameters: ["Heart rate - bpm", "SpO2 - %", "ECG 25 mm/s", "Fall detection"],
+    parameters: ["Heart rate - bpm", "SpO2 - %", "ECG 25 mm/s", "Threshold flags"],
   },
   {
     key: "ai-vision",

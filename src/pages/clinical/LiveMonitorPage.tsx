@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity, Brain, ChevronLeft, ChevronRight, Droplets, Gauge, HeartPulse, Pause, Play, PlugZap, Save, ShieldAlert, Table2, Thermometer, Unplug, Usb, UserRound,
+  Activity, Brain, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Droplets, Gauge, HeartPulse, Pause, Play, PlugZap, Save, ShieldAlert, Table2, Thermometer, Unplug, Usb, UserRound,
 } from "lucide-react";
 import { useI18n } from "../../i18n";
 import Panel from "../../components/clinical/Panel";
@@ -13,15 +13,16 @@ import StatusBanner from "../../components/clinical/StatusBanner";
 import ClinicalResultCard from "../../components/clinical/ClinicalResultCard";
 import Heart3D from "../../components/medical/Heart3D";
 import { EmptyState } from "../../components/clinical/States";
-import { FormField, TextArea } from "../../components/ui/FormControls";
+import { FormField, TextArea, TextInput } from "../../components/ui/FormControls";
 import Button from "../../components/common/Button";
 import { useToast } from "../../context/ToastContext";
 import { useClinical } from "../../context/ClinicalContext";
 import { assessVitals, loadDataset, overallSeverity } from "../../data/dataset";
 import type { Dataset, VitalsInput } from "../../data/dataset";
 import { ApiError, predictions as predictionsApi, readings as readingsApi } from "../../api/client";
-import type { ApiModelStatus, ApiReading, ApiTriage } from "../../api/client";
+import type { ApiAgentRun, ApiModelStatus, ApiReading, ApiTriage } from "../../api/client";
 import { cn } from "../../utils/cn";
+import { formatTimestamp as formatWhen } from "../../utils/format";
 
 type Source = "device" | "dataset";
 
@@ -47,7 +48,7 @@ function fromApi(row: ApiReading): Reading {
 
 export default function LiveMonitorPage() {
   const { t } = useI18n();
-  const { patient, setMonitorStatus, pushNotification } = useClinical();
+  const { patient, setMonitorStatus, pushNotification, refresh } = useClinical();
   const toast = useToast();
 
   const [source, setSource] = useState<Source>("device");
@@ -55,6 +56,10 @@ export default function LiveMonitorPage() {
   const [deviceError, setDeviceError] = useState("");
   const [deviceReading, setDeviceReading] = useState<Reading | null>(null);
   const [deviceReadingId, setDeviceReadingId] = useState<string | null>(null);
+  const [deviceRow, setDeviceRow] = useState<ApiReading | null>(null);
+  const [completion, setCompletion] = useState({ systolic: "", diastolic: "", temperature: "", notes: "" });
+  const [completing, setCompleting] = useState(false);
+  const [completionRun, setCompletionRun] = useState<ApiAgentRun | null>(null);
   const [deviceHistory, setDeviceHistory] = useState<number[]>([]);
   const [apiPrediction, setApiPrediction] = useState<{ triage: ApiTriage; model: ApiModelStatus } | null>(null);
   const [predicting, setPredicting] = useState(false);
@@ -140,6 +145,7 @@ export default function LiveMonitorPage() {
       const mapped = fromApi(row);
       setDeviceReading(mapped);
       setDeviceReadingId(row.id);
+      setDeviceRow(row);
       if (Number.isFinite(mapped.hr)) setDeviceHistory((values) => [...values, mapped.hr].slice(-HISTORY_POINTS));
       setPredicting(true);
       try {
@@ -209,6 +215,8 @@ export default function LiveMonitorPage() {
     setConnected(false);
     setDeviceReading(null);
     setDeviceReadingId(null);
+    setDeviceRow(null);
+    setCompletionRun(null);
     setDeviceHistory([]);
     setApiPrediction(null);
     setDeviceError("");
@@ -262,6 +270,61 @@ export default function LiveMonitorPage() {
       pushNotification({ title: t("Snapshot saved"), detail: t("{patient}: heart rate {hr} bpm.", { patient: patient.name, hr: reading.hr.toFixed(0) }), tone: severity === "critical" ? "critical" : severity === "warning" ? "warning" : "normal" });
     } catch (error) {
       toast.error(t("The snapshot could not be saved"), error instanceof ApiError ? error.message : t("Unknown error. Try again."));
+    }
+  };
+
+  const needsCompletion = Boolean(
+    source === "device" &&
+      deviceRow &&
+      deviceRow.source === "device" &&
+      !deviceRow.completion &&
+      (deviceRow.systolic_bp === null || deviceRow.temperature_c === null),
+  );
+
+  const submitCompletion = async () => {
+    if (!deviceRow || !patient) return;
+    const systolic = Number(completion.systolic);
+    const diastolic = Number(completion.diastolic);
+    const temperature = completion.temperature.trim() === "" ? null : Number(completion.temperature);
+    if (!Number.isFinite(systolic) || !Number.isFinite(diastolic)) {
+      toast.warning(t("Blood pressure is needed"), t("Enter both the systolic and the diastolic value from the cuff."));
+      return;
+    }
+    if (temperature !== null && !Number.isFinite(temperature)) {
+      toast.warning(t("Check the temperature"), t("Enter the temperature in degrees Celsius, or leave it empty."));
+      return;
+    }
+    setCompleting(true);
+    try {
+      const result = await readingsApi.complete(deviceRow.id, {
+        systolic_bp: Math.round(systolic),
+        diastolic_bp: Math.round(diastolic),
+        temperature_c: temperature,
+        temperature_source: temperature === null ? null : "external_thermometer",
+        notes: completion.notes.trim() || null,
+      });
+      setDeviceRow(result.reading);
+      setCompletionRun(result.agent_run);
+      setCompletion({ systolic: "", diastolic: "", temperature: "", notes: "" });
+      toast.success(
+        t("Reading completed"),
+        t("Blood pressure and temperature are stored beside the device reading, and the agent reviewed it."),
+      );
+      pushNotification({
+        title: t("Reading completed"),
+        detail: t("{patient}: the agent finished a review of the completed reading.", { patient: patient.name }),
+        tone: result.agent_run.alert_level === "urgent" ? "critical" : result.agent_run.alert_level === "attention" ? "warning" : "normal",
+      });
+      try {
+        setApiPrediction(await readingsApi.predict(result.reading.id));
+      } catch {
+        /* the prediction card keeps its previous state */
+      }
+      await refresh();
+    } catch (error) {
+      toast.error(t("The reading could not be completed"), error instanceof ApiError ? error.message : t("Unknown error. Try again."));
+    } finally {
+      setCompleting(false);
     }
   };
 
@@ -473,6 +536,99 @@ export default function LiveMonitorPage() {
         </div>
       </div>
 
+      {source === "device" && deviceRow && (
+        <Panel
+          title={t("Complete this reading")}
+          icon={ClipboardList}
+          action={
+            deviceRow.completion ? (
+              <StatusPill tone="normal" dot>{t("Completed by hand")}</StatusPill>
+            ) : needsCompletion ? (
+              <StatusPill tone="warning">{t("Missing blood pressure or temperature")}</StatusPill>
+            ) : undefined
+          }
+        >
+          {deviceRow.completion ? (
+            <div className="space-y-3">
+              <InfoGrid
+                className="grid gap-2.5 sm:grid-cols-3"
+                items={[
+                  { label: t("Blood pressure"), value: `${Math.round(deviceRow.completion.systolic_bp ?? 0)}/${Math.round(deviceRow.completion.diastolic_bp ?? 0)} mmHg` },
+                  { label: t("Temperature"), value: deviceRow.completion.temperature_c === null ? t("Not measured") : `${deviceRow.completion.temperature_c.toFixed(1)} °C` },
+                  { label: t("Entered"), value: formatWhen(deviceRow.completion.entered_at) },
+                ]}
+              />
+              <p className="text-[11.5px] leading-relaxed text-muted">
+                {t("These values were entered by hand from a cuff and a thermometer. They are stored beside the device reading, which keeps exactly what the sensor sent.")}
+              </p>
+              {completionRun && (
+                <div className="rounded-xl border border-cyan-bright/25 bg-cyan-bright/[0.06] px-3 py-2.5">
+                  <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-teal-glow" />
+                    {t("The agent reviewed this reading")}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-muted">{completionRun.summary}</p>
+                  <Link to="/app/agent" className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-cyan-bright hover:underline">
+                    {t("Open the agent review")}
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[12px] leading-relaxed text-muted">
+                {t("The device measures heart rate and SpO2 only. Add the cuff reading and the thermometer reading so the model has all of its inputs; the device values are not changed.")}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField id="completion-sys" label={t("Systolic BP")} hint={t("mmHg")}>
+                  <TextInput
+                    id="completion-sys"
+                    inputMode="numeric"
+                    value={completion.systolic}
+                    onChange={(event) => setCompletion((current) => ({ ...current, systolic: event.target.value }))}
+                    placeholder="120"
+                  />
+                </FormField>
+                <FormField id="completion-dia" label={t("Diastolic BP")} hint={t("mmHg")}>
+                  <TextInput
+                    id="completion-dia"
+                    inputMode="numeric"
+                    value={completion.diastolic}
+                    onChange={(event) => setCompletion((current) => ({ ...current, diastolic: event.target.value }))}
+                    placeholder="80"
+                  />
+                </FormField>
+                <FormField id="completion-temp" label={t("Body Temperature")} hint={t("°C, optional")}>
+                  <TextInput
+                    id="completion-temp"
+                    inputMode="decimal"
+                    value={completion.temperature}
+                    onChange={(event) => setCompletion((current) => ({ ...current, temperature: event.target.value }))}
+                    placeholder="36.8"
+                  />
+                </FormField>
+              </div>
+              <FormField id="completion-notes" label={t("Note for this completion")} hint={`${completion.notes.length}/200`}>
+                <TextInput
+                  id="completion-notes"
+                  maxLength={200}
+                  value={completion.notes}
+                  onChange={(event) => setCompletion((current) => ({ ...current, notes: event.target.value }))}
+                  placeholder={t("Cuff used, arm, anything worth recording")}
+                />
+              </FormField>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => void submitCompletion()} loading={completing} iconLeft={<Save aria-hidden="true" className="h-4 w-4" />}>
+                  {t("Save completion")}
+                </Button>
+                <span className="text-[11.5px] text-muted">
+                  {t("The agent runs on the completed reading as soon as it is saved.")}
+                </span>
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
       <div className="grid gap-4 xl:grid-cols-12">
         <Panel title={t("3D Heart")} className="xl:col-span-7">
           <div className="relative h-[300px] overflow-hidden rounded-xl border border-white/10 bg-navy-950/60 sm:h-[400px]">
@@ -549,6 +705,7 @@ export default function LiveMonitorPage() {
           </div>
         </div>
       </Panel>
+
     </div>
   );
 }

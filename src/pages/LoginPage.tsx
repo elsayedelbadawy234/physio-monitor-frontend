@@ -73,7 +73,7 @@ export default function LoginPage() {
       imageAlt={t("3D medical illustration of a glowing heart inside translucent lungs")}
       panelTitle={t("Every signal in one clinical workspace.")}
       panelPoints={[
-        t("Live vitals and ECG in a single monitoring view"),
+        t("Live heart rate and SpO2 with an animated ECG-style trace"),
         t("Camera-based rehabilitation tracking with joint angles"),
         t("Patient records, PDF reports and dataset analytics"),
       ]}

@@ -23,6 +23,41 @@ function stat(stats: Record<string, { count: number; min: number; max: number; m
   return `${entry.min} – ${entry.max} (mean ${entry.mean})`;
 }
 
+function measured(value: number | null | undefined, unit: string, digits = 1): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "not measured";
+  return `${value.toFixed(digits)} ${unit}`;
+}
+
+const SHORT_FLAG: Record<string, string> = {
+  blood_pressure_not_measured: "BP not measured",
+  temperature_not_measured: "Temp not measured",
+  sensor_accuracy_missing: "accuracy not reported",
+  sensor_accuracy_assumed: "accuracy assumed",
+  manual_entry: "entered by hand",
+  synthetic_data: "synthetic",
+  fall_reported: "fall reported",
+  finger_not_detected: "no finger",
+  values_completed_by_hand: "completed by hand",
+};
+
+function periodBasis(basis: string | undefined): string {
+  switch (basis) {
+    case "explicit_period":
+      return "selected period";
+    case "session_window_plus_60m_baseline":
+      return "session plus the hour before it";
+    case "last_24h":
+      return "last 24 hours";
+    default:
+      return basis ?? "selected period";
+  }
+}
+
+function bloodPressure(systolic: number | null | undefined, diastolic: number | null | undefined): string {
+  if (systolic === null || systolic === undefined || diastolic === null || diastolic === undefined) return "not measured";
+  return `${Math.round(systolic)}/${Math.round(diastolic)}`;
+}
+
 export async function generateReportFromSnapshot(report: ApiReport): Promise<string> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -115,7 +150,7 @@ export async function generateReportFromSnapshot(report: ApiReport): Promise<str
   rows([
     ["From", formatTimestamp(report.period_start)],
     ["To", formatTimestamp(report.period_end)],
-    ["Window", summary.period.basis ?? "explicit period"],
+    ["Window", periodBasis(summary.period.basis)],
     ["Readings in period", String(summary.readings.count)],
   ]);
 
@@ -150,6 +185,54 @@ export async function generateReportFromSnapshot(report: ApiReport): Promise<str
     "Coverage is the share of readings in this period that carried each measurement. The ESP32 + MAX30102 measures heart rate and SpO2 only, so blood pressure and temperature stay at 0% unless a clinician entered them by hand.",
   );
 
+  const series = summary.readings.series ?? [];
+  if (series.length > 0) {
+    section("Readings in this period");
+    const columns = [M, M + 96, M + 150, M + 196, M + 268, M + 330];
+    const header = ["Recorded", "HR", "SpO2", "BP", "Temp", "Flags"];
+    const drawHead = () => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(90);
+      header.forEach((label, index) => doc.text(label, columns[index], y));
+      y += 12;
+      doc.setDrawColor(220);
+      doc.line(M, y - 6, W - M, y - 6);
+    };
+    drawHead();
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    series.forEach((row) => {
+      if (y > H - 60) {
+        footer(doc.getNumberOfPages());
+        doc.addPage();
+        y = M;
+        drawHead();
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+      }
+      const byHand = (row.values_completed_by_hand ?? []).length > 0;
+      doc.setTextColor(30);
+      doc.text(formatTimestamp(row.recorded_at).replace(/,\s*/, " "), columns[0], y);
+      doc.text(measured(row.heart_rate, ""), columns[1], y);
+      doc.text(measured(row.spo2, "%", 0), columns[2], y);
+      doc.text(`${bloodPressure(row.systolic_bp, row.diastolic_bp)}${byHand ? " *" : ""}`, columns[3], y);
+      doc.text(measured(row.temperature_c, "\u00B0C"), columns[4], y);
+      const flags = (row.quality_flags ?? [])
+        .filter((flag) => flag !== "synthetic_data")
+        .map((flag) => SHORT_FLAG[flag] ?? flag);
+      doc.setTextColor(110);
+      const text = doc.splitTextToSize(flags.join(", ") || "-", W - M - columns[5]) as string[];
+      doc.text(text.slice(0, 2), columns[5], y);
+      doc.setTextColor(30);
+      y += 13;
+    });
+    y += 4;
+    if (series.some((row) => (row.values_completed_by_hand ?? []).length > 0)) {
+      paragraph("* Blood pressure or temperature entered by hand from a cuff or a thermometer and stored beside the device reading.");
+    }
+  }
+
   section("Threshold flags");
   const flagCounts = Object.entries(summary.triage_summary.flag_counts ?? {});
   if (flagCounts.length === 0) {
@@ -170,6 +253,24 @@ export async function generateReportFromSnapshot(report: ApiReport): Promise<str
   if (summary.clinician_notes) {
     section("Clinician notes");
     paragraph(summary.clinician_notes);
+  }
+
+  if (summary.model_output_included && summary.model_appendix) {
+    const appendix = summary.model_appendix;
+    section("Appendix: model output");
+    paragraph(
+      `Included because the report was generated with model output switched on. ${appendix.scored_readings} of ${appendix.readings} readings could be scored.`,
+    );
+    rows(
+      (appendix.items ?? []).map((item) => [
+        formatTimestamp(item.recorded_at).replace(/,\s*/, " "),
+        item.scored
+          ? `${item.label} (${item.confidence === null ? "--" : `${Math.round(item.confidence * 100)}%`})`
+          : `not scored: ${(item.missing_features ?? []).join(", ") || item.reason || "incomplete"}`,
+      ]),
+    );
+    paragraph(appendix.note);
+    paragraph(appendix.label_meaning);
   }
 
   section("Disclaimer");

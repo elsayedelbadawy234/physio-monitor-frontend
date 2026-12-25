@@ -14,6 +14,7 @@ const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const LiveMonitorPage = lazy(() => import("../pages/clinical/LiveMonitorPage"));
 const AiVisionPage = lazy(() => import("../pages/clinical/AiVisionPage"));
 const PatientRecordsPage = lazy(() => import("../pages/clinical/PatientRecordsPage"));
+const AgentPage = lazy(() => import("../pages/clinical/AgentPage"));
 const ManualPredictorPage = lazy(() => import("../pages/clinical/ManualPredictorPage"));
 const DatasetAnalyticsPage = lazy(() => import("../pages/clinical/DatasetAnalyticsPage"));
 
@@ -39,6 +40,7 @@ export default function AppRoutes() {
           <Route path="live-monitor" element={<LiveMonitorPage />} />
           <Route path="ai-vision" element={<AiVisionPage />} />
           <Route path="patient-records" element={<PatientRecordsPage />} />
+          <Route path="agent" element={<AgentPage />} />
           <Route path="manual-predictor" element={<ManualPredictorPage />} />
           <Route path="dataset-analytics" element={<DatasetAnalyticsPage />} />
           <Route path="*" element={<Navigate to="/app/live-monitor" replace />} />
